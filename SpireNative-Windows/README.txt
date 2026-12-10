@@ -1,4 +1,4 @@
-SpireNative Windows x64 预览版
+SpireNative v1.1.0 Windows x64
 
 适用环境为 Windows 10/11 x64、Steam 版《杀戮尖塔 2》v0.114.0 和标准单人模式。
 首发支持铁甲战士、静默猎手、故障机器人、储君、亡灵契约师和愚者。
@@ -14,4 +14,4 @@ SpireNative Windows x64 预览版
 若缺少 Visual C++ v14 x64 运行库，启动器会联网下载并校验微软官方安装器。
 按微软安装窗口的提示完成安装，启动器会继续打开游戏。Windows 可能需要管理员确认。
 
-预览版使用未签名的 Windows 启动器。
+Windows 启动器目前使用未签名的可执行文件。
