@@ -1,0 +1,14 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+*.app/
+*.zip
+*.tgz
+*.dmg
+*.onnx
+*.pt
+*.npz
+*.log
+/build/
+/dist/
