@@ -47,14 +47,15 @@ type action struct {
 	Prob  float64 `json:"prob"`
 }
 type score struct {
-	Value    float64  `json:"value"`
-	Pwin     float64  `json:"pwin"`
-	Floors   float64  `json:"floors_pred"`
-	HP       float64  `json:"hp_pred"`
-	EncodeMS float64  `json:"encode_ms"`
-	InferMS  float64  `json:"infer_ms"`
-	Features string   `json:"state_features"`
-	Actions  []action `json:"actions"`
+	Value      float64  `json:"value"`
+	Pwin       float64  `json:"pwin"`
+	Floors     float64  `json:"floors_pred"`
+	HP         float64  `json:"hp_pred"`
+	EncodeMS   float64  `json:"encode_ms"`
+	InferMS    float64  `json:"infer_ms"`
+	TokenSlots int      `json:"token_slots"`
+	Features   string   `json:"state_features"`
+	Actions    []action `json:"actions"`
 }
 type decision struct {
 	room      roomKey
@@ -402,7 +403,7 @@ func advice(raw *score, obs observation, mask cycleStatus, push guardDecision, g
 	}
 	return obj{"ok": true, "n_actions": len(rows), "actions": rows,
 		"pwin": raw.Pwin, "value": raw.Value, "floors_pred": raw.Floors * modelFloorsScale, "hp_pred": hp,
-		"encode_ms": raw.EncodeMS, "infer_ms": raw.InferMS,
+		"encode_ms": raw.EncodeMS, "infer_ms": raw.InferMS, "token_slots": raw.TokenSlots,
 		"entropy": entropy, "entropy_norm": normalized, "model": r.label(), "model_file": r.label(),
 		"model_character": r.character, "frame_character": r.character, "model_is_dread": false,
 		"frame_is_dread": false, "character_mismatch": false, "reset_flags": r.flags, "ux_guard_enabled": guardOn,

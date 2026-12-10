@@ -2,10 +2,12 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -96,5 +98,42 @@ func TestWorkshopConfigAndDuplicate(t *testing.T) {
 	testMod(t, game.localMod())
 	if _, err := inspectAdvisor(game); !errors.Is(err, errDuplicateAdvisor) {
 		t.Fatalf("duplicate Mod error = %v", err)
+	}
+}
+
+func TestVerifyRuntimeCompactAssets(t *testing.T) {
+	runtime := t.TempDir()
+	var manifest strings.Builder
+	addAsset := func(name string) {
+		testFile(t, runtime, name, name)
+		fmt.Fprintf(&manifest, "%x  %s\n", sha256.Sum256([]byte(name)), name)
+	}
+	for _, name := range []string{"game_pilot.exe", "raw_pilot.exe", "onnxruntime.dll", "onnxruntime_providers_shared.dll",
+		"selftest.obs", "vocab/vocab.json", "vocab/removal-ratings.json"} {
+		addAsset(name)
+	}
+	for role := range roleFlags {
+		addAsset(strings.ToLower(role) + "-fp32.onnx")
+	}
+	testFile(t, runtime, "SHA256SUMS", manifest.String())
+	if err := verifyRuntime(runtime); err != nil {
+		t.Fatalf("legacy runtime: %v", err)
+	}
+	testFile(t, runtime, "ironclad-small-fp32.onnx", "unlisted graph")
+	if err := verifyRuntime(runtime); err == nil {
+		t.Fatal("accepted an unlisted compact graph")
+	}
+	for role := range roleFlags {
+		name := strings.ToLower(role)
+		addAsset(name + "-small-fp32.onnx")
+		addAsset(name + "-fp32.weights")
+	}
+	testFile(t, runtime, "SHA256SUMS", manifest.String())
+	if err := verifyRuntime(runtime); err != nil {
+		t.Fatalf("compact runtime: %v", err)
+	}
+	testFile(t, runtime, "fool-fp32.weights", "changed weights")
+	if err := verifyRuntime(runtime); err == nil || !strings.Contains(err.Error(), "fool-fp32.weights") {
+		t.Fatalf("modified weights: %v", err)
 	}
 }

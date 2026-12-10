@@ -170,16 +170,6 @@ func gameIsRunning() (bool, error) {
 	}
 }
 
-func verifyWindowsLoader(runtime string) error {
-	handle, err := windows.LoadLibraryEx(filepath.Join(runtime, "onnxruntime.dll"), 0,
-		windows.LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|windows.LOAD_LIBRARY_SEARCH_SYSTEM32)
-	if err != nil {
-		return fmt.Errorf("无法加载 ONNX Runtime（%v）。请确认已安装 Microsoft Visual C++ v14 x64 运行库。\n"+
-			"https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/", err)
-	}
-	return windows.FreeLibrary(handle)
-}
-
 func launch() error {
 	executable, err := os.Executable()
 	if err != nil {
@@ -206,12 +196,12 @@ func launch() error {
 	if status == occupied {
 		return errors.New("本地端口 47800 已被其他推理服务占用。请关闭原服务后重试。")
 	}
-	if status == free {
-		if err := verifyWindowsLoader(runtime); err != nil {
-			return err
-		}
-	}
 	if len(os.Args) == 2 && os.Args[1] == "--check" {
+		if status == free {
+			if err := ensureWindowsLoader(runtime, true); err != nil {
+				return err
+			}
+		}
 		setupNames := [...]string{"ready", "install", "createSettings", "updateSettings"}
 		fmt.Printf("steam installed\ngame %s\nmod %s\nnative models %d\nbackend %s\n",
 			gameVersion, setupNames[action], len(roleFlags), status)
@@ -238,6 +228,9 @@ func launch() error {
 		}
 	}
 	if status == free {
+		if err := ensureWindowsLoader(runtime, false); err != nil {
+			return err
+		}
 		fmt.Println("正在预热原生推理服务……")
 		backend, err := startBackend(runtime)
 		if err != nil {

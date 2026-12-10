@@ -335,8 +335,11 @@ func updateConfig(path string) error {
 func verifyRuntime(runtime string) error {
 	files := []string{"game_pilot.exe", "raw_pilot.exe", "onnxruntime.dll", "onnxruntime_providers_shared.dll", "selftest.obs",
 		"vocab/vocab.json", "vocab/removal-ratings.json"}
+	var compactAssets []string
 	for role := range roleFlags {
-		files = append(files, strings.ToLower(role)+"-fp32.onnx")
+		name := strings.ToLower(role)
+		files = append(files, name+"-fp32.onnx")
+		compactAssets = append(compactAssets, name+"-small-fp32.onnx", name+"-fp32.weights")
 	}
 	data, err := os.ReadFile(filepath.Join(runtime, "SHA256SUMS"))
 	if err != nil {
@@ -347,6 +350,12 @@ func verifyRuntime(runtime string) error {
 		fields := strings.Fields(line)
 		if len(fields) == 2 {
 			hashes[fields[1]] = fields[0]
+		}
+	}
+	for _, name := range compactAssets {
+		if _, listed := hashes[name]; listed || exists(filepath.Join(runtime, name)) {
+			files = append(files, compactAssets...)
+			break
 		}
 	}
 	for _, name := range files {

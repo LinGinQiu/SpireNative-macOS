@@ -40,8 +40,18 @@ cp "$root/SpireNative-Windows/README.txt" "$package/"
 cp "$upstream/vocab/vocab.json" "$upstream/vocab/removal-ratings.json" "$runtime/vocab/"
 cp "$src/mac-launcher/selftest.obs" "$runtime/"
 cp "$root/SpireNative-Windows/THIRD_PARTY_NOTICES.txt" "$package/"
-for role in ironclad silent defect regent necrobinder fool; do
-    cp "$graphs/$role-fp32.onnx" "$runtime/"
+models=(ironclad silent defect regent necrobinder fool)
+model_assets=()
+for role in "${models[@]}"; do
+    model_assets+=("$role-fp32.onnx")
+done
+if compgen -G "$graphs/*-small-fp32.onnx" >/dev/null || compgen -G "$graphs/*-fp32.weights" >/dev/null; then
+    for role in "${models[@]}"; do
+        model_assets+=("$role-small-fp32.onnx" "$role-fp32.weights")
+    done
+fi
+for asset in "${model_assets[@]}"; do
+    cp "$graphs/$asset" "$runtime/"
 done
 python3 -B "$root/SpireNative-OneClick/unpack_mod.py" "$mod_zip" "$package/Mod"
 
@@ -67,7 +77,7 @@ cp "$zig_lib/libc/mingw/COPYING" "$runtime/LICENSE-MinGW-w64.txt"
 (
     cd -- "$runtime"
     shasum -a 256 game_pilot.exe raw_pilot.exe onnxruntime.dll onnxruntime_providers_shared.dll \
-        *-fp32.onnx selftest.obs vocab/vocab.json vocab/removal-ratings.json > SHA256SUMS
+        "${model_assets[@]}" selftest.obs vocab/vocab.json vocab/removal-ratings.json > SHA256SUMS
 )
 mv -n -- "$package" "$output"
 if [[ -d "$package" ]]; then

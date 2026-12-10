@@ -11,7 +11,7 @@ SpireNative Windows x64 预览版
 启动器可复用兼容的 SpireAdvisor 1.8.0 本地安装或官方创意工坊订阅。
 如果现有配置使用不同的服务，启动器会征求确认再备份并切换连接。
 推理在本机运行，玩家无需安装 Python 或 PyTorch。
-若提示 ONNX Runtime 无法加载，请安装微软官方的 Visual C++ v14 x64 运行库后重试。
-https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/
+若缺少 Visual C++ v14 x64 运行库，启动器会联网下载并校验微软官方安装器。
+按微软安装窗口的提示完成安装，启动器会继续打开游戏。Windows 可能需要管理员确认。
 
 预览版使用未签名的 Windows 启动器。

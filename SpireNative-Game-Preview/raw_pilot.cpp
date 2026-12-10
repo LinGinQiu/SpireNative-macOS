@@ -15,10 +15,14 @@
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <string>
 #include <stdexcept>
 #include <thread>
 #include <vector>
+#if defined(__APPLE__) && defined(__aarch64__)
+#include <sys/sysctl.h>
+#endif
 #ifdef _WIN32
 #include <cstdio>
 #include <fcntl.h>
@@ -43,6 +47,10 @@ constexpr int64_t D=32,H=197;
 constexpr int64_t maxTokenSlots=2048,maxTableRows=16384;
 struct Shape {
     int64_t tokens=0,actions=0,kids=0,vars=0,rows=0,edges=0;
+    bool fits(const Shape& capacity) const {
+        return tokens<=capacity.tokens && actions<=capacity.actions && kids<=capacity.kids &&
+               vars<=capacity.vars && rows<=capacity.rows && edges<=capacity.edges;
+    }
 };
 static std::vector<int32_t> input(const std::filesystem::path& path){
     std::ifstream f(path,std::ios::binary|std::ios::ate);
@@ -124,13 +132,27 @@ static void append_hex(std::string& hex,const T* values,size_t count){
     }
 }
 
-static std::string collate(const std::vector<int32_t>& words,Packed& pack,const TokenLayout& layout,bool includeState){
+struct EncodingPlan {
+    int64_t counts[4]{},rows=0,edges=0;
+    Shape shape() const {return {counts[0],counts[3],counts[1],counts[2],rows,edges};}
+};
+
+static EncodingPlan plan_frame(const std::vector<int32_t>& words,const TokenLayout& layout){
+    EncodingPlan plan;
+    int64_t offset=0,length=words.size();
+    SpireBuffer args[]={b(words),b(&offset,1),b(&length,1),layout.params,
+                        b(plan.counts),b(&plan.rows,1),b(&plan.edges,1)};
+    need(spire_v9_encode_plan(args,7)==0,"token plan rejected");
+    need(plan.rows>=2 && plan.edges>=0 && plan.counts[3]==words[12],"invalid token plan");
+    return plan;
+}
+
+static std::string collate(const std::vector<int32_t>& words,Packed& pack,const TokenLayout& layout,
+                           const EncodingPlan& plan,bool includeState){
     const auto [T,A,K,V,M,E]=pack.shape;
-    int64_t offset=0,length=words.size(),counts[4]{},n=0,e=0;
-    SpireBuffer plan[]={b(words),b(&offset,1),b(&length,1),layout.params,b(counts),b(&n,1),b(&e,1)};
-    need(spire_v9_encode_plan(plan,7)==0,"token plan rejected");
-    need(n>=2&&n<=M&&e>=0&&e<=E&&counts[0]<=T&&counts[1]<=K&&counts[2]<=V&&
-         counts[3]==words[12]&&counts[3]<=A,"frame exceeds model input capacity");
+    const auto n=plan.rows,e=plan.edges;
+    const auto& counts=plan.counts;
+    int64_t offset=0,length=words.size();
     int64_t r0[]={0,n},e0[]={0,e},act0=0;
     int32_t card_base=0;
     std::vector<int8_t> types(n);
@@ -163,10 +185,29 @@ struct Engine{
     int character=5;
     TokenLayout layout=tokenizer_for(5);
     explicit Engine(const std::filesystem::path& graph){
-        const auto workers=std::clamp(std::thread::hardware_concurrency(),1u,4u);
-        options.SetIntraOpNumThreads(static_cast<int>(workers));
+        const auto logicalCores=std::thread::hardware_concurrency();
+        int workers=static_cast<int>(std::clamp(logicalCores,1u,4u));
+        bool spinDuringInference=false;
+#if defined(__APPLE__) && defined(__aarch64__)
+        int performanceCores=0;
+        size_t valueSize=sizeof(performanceCores);
+        if(sysctlbyname("hw.perflevel0.physicalcpu",&performanceCores,&valueSize,nullptr,0)==0 &&
+           valueSize==sizeof(performanceCores) && performanceCores>0){
+            workers=std::min(performanceCores,8);
+            spinDuringInference=workers>1;
+        }
+#elif defined(_WIN32)
+        // Grow the inference pool on larger systems while leaving capacity for the game.
+        workers=std::max(workers,static_cast<int>(std::min(logicalCores/2,8u)));
+        spinDuringInference=workers>1;
+#endif
+        options.SetIntraOpNumThreads(workers);
         options.SetInterOpNumThreads(1);
-        options.AddConfigEntry(kOrtSessionOptionsConfigAllowIntraOpSpinning,"0");
+        options.AddConfigEntry(kOrtSessionOptionsConfigAllowIntraOpSpinning,spinDuringInference?"1":"0");
+        if(spinDuringInference){
+            // Avoid waking a thread for each operator, while letting threads sleep between requests.
+            options.AddConfigEntry(kOrtSessionOptionsConfigForceSpinningStop,"1");
+        }
         session=Ort::Session(env,graph.c_str(),options);
         const auto metadata=session.GetModelMetadata();
         if(auto id=metadata.LookupCustomMetadataMapAllocated("spire.character_id",allocator)){
@@ -257,16 +298,41 @@ struct Engine{
         return session.Run(Ort::RunOptions{nullptr},ptr.data(),values.data(),values.size(),outs,5);
     }
 };
-static void score_frame(Engine& engine, Packed& packed, const std::vector<int32_t>& words, bool stateRequested){
+struct Profile {
+    explicit Profile(const std::filesystem::path& graph): engine(graph),packed(engine.shape) {}
+    Engine engine;
+    Packed packed;
+};
+
+static std::unique_ptr<Profile> load_compact_profile(const std::filesystem::path& graph,const Engine& full){
+    const auto name=graph.filename().u8string();
+    const std::string suffix="-fp32.onnx";
+    const auto suffixOffset=name.rfind(suffix);
+    if(suffixOffset==std::string::npos || suffixOffset+suffix.size()!=name.size())return nullptr;
+    const auto compactPath=graph.parent_path()/std::filesystem::u8path(name.substr(0,suffixOffset)+"-small"+suffix);
+    if(!std::filesystem::exists(compactPath))return nullptr;
+    auto compact=std::make_unique<Profile>(compactPath);
+    need(compact->engine.character==full.character && compact->engine.shape.fits(full.shape) &&
+         compact->engine.shape.tokens<full.shape.tokens,"incompatible compact graph");
+    return compact;
+}
+
+static void score_frame(Profile& full,Profile* compact,const std::vector<int32_t>& words,bool stateRequested){
     using Clock=std::chrono::steady_clock;
     using Milliseconds=std::chrono::duration<double,std::milli>;
     const auto received=Clock::now();
-    validate_obs(words,engine.character,engine.layout.tables);
+    const auto& layout=full.engine.layout;
+    validate_obs(words,full.engine.character,layout.tables);
+    const auto plan=plan_frame(words,layout);
+    const auto shape=plan.shape();
+    Profile& profile=compact && shape.fits(compact->engine.shape)?*compact:full;
+    auto& engine=profile.engine;
+    need(shape.fits(engine.shape),"frame exceeds model input capacity");
     const auto capacity=engine.shape.actions;
     const bool menu=words[16+19]==0 && words[16]!=12;
-    const auto state=collate(words,packed,engine.layout,stateRequested && menu);
+    const auto state=collate(words,profile.packed,layout,plan,stateRequested && menu);
     const auto encoded=Clock::now();
-    auto output=engine.score(packed);
+    auto output=engine.score(profile.packed);
     const auto scored=Clock::now();
     for(size_t i=0;i<output.size();++i){
         const auto info=output[i].GetTensorTypeAndShapeInfo();
@@ -294,7 +360,8 @@ static void score_frame(Engine& engine, Packed& packed, const std::vector<int32_
     std::cout<<std::setprecision(10)<<"{\"value\":"<<value
              <<",\"pwin\":"<<1.0/(1.0+std::exp(-double(win)))<<",\"floors_pred\":"<<floors
              <<",\"hp_pred\":"<<hp<<",\"encode_ms\":"<<Milliseconds(encoded-received).count()
-             <<",\"infer_ms\":"<<Milliseconds(scored-encoded).count()<<",\"actions\":[";
+             <<",\"infer_ms\":"<<Milliseconds(scored-encoded).count()
+             <<",\"token_slots\":"<<engine.shape.tokens<<",\"actions\":[";
     for(size_t i=0;i<rows.size();++i){
         if(i>0)std::cout<<",";
         const auto row=rows[i];
@@ -312,10 +379,10 @@ static void run_worker(const std::filesystem::path& graph){
 #endif
     std::ios::sync_with_stdio(false);
     std::cin.tie(nullptr);
-    Engine engine(graph);
-    Packed packed(engine.shape);
+    Profile full(graph);
+    auto compact=load_compact_profile(graph,full.engine);
     std::vector<int32_t> words;
-    std::cout<<"{\"ready\":true,\"character_id\":"<<engine.character<<"}\n"<<std::flush;
+    std::cout<<"{\"ready\":true,\"character_id\":"<<full.engine.character<<"}\n"<<std::flush;
     for(;;){
         uint32_t size=0;
         if(!std::cin.read(reinterpret_cast<char*>(&size),sizeof(size))){
@@ -326,7 +393,7 @@ static void run_worker(const std::filesystem::path& graph){
         words.resize(size/4);
         need(bool(std::cin.read(reinterpret_cast<char*>(words.data()),size)),"short worker frame");
         try{
-            score_frame(engine,packed,words,true);
+            score_frame(full,compact.get(),words,true);
         }catch(const std::exception& ex){
             std::cerr<<"原生后端拒绝观测："<<ex.what()<<"\n";
             std::cout<<"{\"rejected\":true}\n";
@@ -350,9 +417,8 @@ int main(int argc,char** argv){
         const bool stateRequested=argc==4 && std::filesystem::path(argv[3])=="--state";
         need(argc==3 || stateRequested,"usage: raw_pilot GRAPH OBS [--state] | raw_pilot --worker GRAPH");
         const auto words=input(argv[2]);
-        Engine engine(argv[1]);
-        Packed packed(engine.shape);
-        score_frame(engine,packed,words,stateRequested);
+        Profile full(argv[1]);
+        score_frame(full,nullptr,words,stateRequested);
         return 0;
     }catch(const std::exception& ex){
         std::cerr<<"error: "<<ex.what()<<"\n";

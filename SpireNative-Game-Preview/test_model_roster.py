@@ -79,7 +79,7 @@ def compare(native, original):
     return error
 
 
-def run(client, upstream, weights, audit, seed):
+def run(client, upstream, weights, audit, seed, compact):
     import torch
     from infer import AdvisorEngine
     from spire.proto import parse_frame
@@ -119,6 +119,8 @@ def run(client, upstream, weights, audit, seed):
             native = client.infer(**params, frame_bytes=payload)
             elapsed.append((time.perf_counter() - start) * 1000)
             assert native["model_character"] == character and native["reset_flags"] == flags, native
+            if compact and name in ("combat", "large_map"):
+                assert native["token_slots"] == (64 if name == "combat" else 192), (character, name, native)
             try:
                 max_error = max(max_error, compare(native, engine.infer(**params, frame_bytes=payload)))
             except AssertionError as exc:
@@ -154,7 +156,8 @@ def main():
             assert "127.0.0.1:" in line, line
             port = int(line.split("127.0.0.1:", 1)[1].split("。", 1)[0])
             with AdvisorClient(port=port, timeout=20) as client:
-                run(client, args.upstream, args.weights, audit, (runtime / "selftest.obs").read_bytes())
+                run(client, args.upstream, args.weights, audit, (runtime / "selftest.obs").read_bytes(),
+                    (runtime / "ironclad-small-fp32.onnx").is_file())
         finally:
             process.terminate()
             process.wait(timeout=5)
