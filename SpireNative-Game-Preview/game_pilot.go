@@ -15,6 +15,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -521,6 +522,13 @@ func (p *pilot) serve(c net.Conn) {
 	}
 }
 func main() {
+	// Windows launchers attach the service to their job before it spawns a worker.
+	if runtime.GOOS == "windows" && os.Getenv("SPIRENATIVE_WAIT_FOR_LAUNCHER") == "1" {
+		var start [1]byte
+		if _, err := io.ReadFull(os.Stdin, start[:]); err != nil || start[0] != 1 {
+			return
+		}
+	}
 	if len(os.Args) < 3 || len(os.Args) > 5 {
 		fmt.Fprintln(os.Stderr, "usage: game_pilot ENGINE MODEL|--all-characters [PORT [VOCAB_DIR]]")
 		os.Exit(2)

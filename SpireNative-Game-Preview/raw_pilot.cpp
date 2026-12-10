@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -18,6 +19,11 @@
 #include <stdexcept>
 #include <thread>
 #include <vector>
+#ifdef _WIN32
+#include <cstdio>
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 extern "C" {
 struct SpireBuffer{struct{void* buf;size_t len;} b;};
@@ -38,7 +44,7 @@ constexpr int64_t maxTokenSlots=2048,maxTableRows=16384;
 struct Shape {
     int64_t tokens=0,actions=0,kids=0,vars=0,rows=0,edges=0;
 };
-static std::vector<int32_t> input(const char* path){
+static std::vector<int32_t> input(const std::filesystem::path& path){
     std::ifstream f(path,std::ios::binary|std::ios::ate);
     need(bool(f),"cannot open OBS");
     auto n=f.tellg();
@@ -156,12 +162,12 @@ struct Engine{
     Shape shape;
     int character=5;
     TokenLayout layout=tokenizer_for(5);
-    explicit Engine(const char* graph){
+    explicit Engine(const std::filesystem::path& graph){
         const auto workers=std::clamp(std::thread::hardware_concurrency(),1u,4u);
         options.SetIntraOpNumThreads(static_cast<int>(workers));
         options.SetInterOpNumThreads(1);
         options.AddConfigEntry(kOrtSessionOptionsConfigAllowIntraOpSpinning,"0");
-        session=Ort::Session(env,graph,options);
+        session=Ort::Session(env,graph.c_str(),options);
         const auto metadata=session.GetModelMetadata();
         if(auto id=metadata.LookupCustomMetadataMapAllocated("spire.character_id",allocator)){
             const std::string value(id.get());
@@ -300,7 +306,10 @@ static void score_frame(Engine& engine, Packed& packed, const std::vector<int32_
     std::cout<<"}\n";
 }
 
-static void run_worker(const char* graph){
+static void run_worker(const std::filesystem::path& graph){
+#ifdef _WIN32
+    need(_setmode(_fileno(stdin),_O_BINARY)!=-1,"cannot set binary input mode");
+#endif
     std::ios::sync_with_stdio(false);
     std::cin.tie(nullptr);
     Engine engine(graph);
@@ -326,15 +335,19 @@ static void run_worker(const char* graph){
     }
 }
 
+#ifdef _WIN32
+int wmain(int argc,wchar_t** argv){
+#else
 int main(int argc,char** argv){
+#endif
     try{
         uint32_t little=1;
         need(*reinterpret_cast<uint8_t*>(&little)==1,"little-endian only");
-        if(argc==3 && std::string(argv[1])=="--worker"){
+        if(argc==3 && std::filesystem::path(argv[1])=="--worker"){
             run_worker(argv[2]);
             return 0;
         }
-        const bool stateRequested=argc==4 && std::string(argv[3])=="--state";
+        const bool stateRequested=argc==4 && std::filesystem::path(argv[3])=="--state";
         need(argc==3 || stateRequested,"usage: raw_pilot GRAPH OBS [--state] | raw_pilot --worker GRAPH");
         const auto words=input(argv[2]);
         Engine engine(argv[1]);
