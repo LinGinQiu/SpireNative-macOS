@@ -77,7 +77,10 @@ func startBackend(runtime string) (*runningBackend, error) {
 		return nil, err
 	}
 	_ = gate.Close()
-	deadline := time.Now().Add(22 * time.Second)
+	// Allow the worker's Windows cold-load timeout, then its warm-up inference.
+	started := time.Now()
+	deadline := started.Add(100 * time.Second)
+	nextNotice := started.Add(15 * time.Second)
 	for time.Now().Before(deadline) {
 		select {
 		case err := <-done:
@@ -88,9 +91,13 @@ func startBackend(runtime string) (*runningBackend, error) {
 			success = true
 			return &runningBackend{job: job, done: done}, nil
 		}
+		if now := time.Now(); !now.Before(nextNotice) {
+			fmt.Printf("仍在预热原生模型，已等待 %d 秒……\n", int(now.Sub(started).Seconds()))
+			nextNotice = now.Add(15 * time.Second)
+		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	return nil, errors.New("原生推理服务启动超时。")
+	return nil, errors.New("原生推理服务在 100 秒内未完成预热。请保留上方启动日志。")
 }
 
 func steamRoots() []string {

@@ -8,10 +8,12 @@ SpireNative 为 Steam 版《杀戮尖塔 2》的 SpireAdvisor 提供原生推理
 
 | 平台 | 正式版 | 安装包 | 校验文件 |
 | --- | --- | --- | --- |
-| Windows 10/11 x64 | [v1.1.0](https://github.com/LinGinQiu/SpireNative-macOS/releases/tag/v1.1.0) | [Windows ZIP（约 421 MiB）](https://github.com/LinGinQiu/SpireNative-macOS/releases/download/v1.1.0/SpireNative-v1.1.0-Windows-x64.zip) | [SHA256SUMS.txt](https://github.com/LinGinQiu/SpireNative-macOS/releases/download/v1.1.0/SHA256SUMS.txt) |
+| Windows 10/11 x64 | [v1.1.1](https://github.com/LinGinQiu/SpireNative-macOS/releases/tag/v1.1.1) | [Windows ZIP（约 421 MiB）](https://github.com/LinGinQiu/SpireNative-macOS/releases/download/v1.1.1/SpireNative-v1.1.1-Windows-x64.zip) | [SHA256SUMS.txt](https://github.com/LinGinQiu/SpireNative-macOS/releases/download/v1.1.1/SHA256SUMS.txt) |
 | Apple Silicon，macOS 13.3 或更新 | [v1.0.0](https://github.com/LinGinQiu/SpireNative-macOS/releases/tag/v1.0.0) | [macOS ZIP](https://github.com/LinGinQiu/SpireNative-macOS/releases/download/v1.0.0/SpireNative-v1.0.0-macOS-arm64.zip) | [SHA256SUMS.txt](https://github.com/LinGinQiu/SpireNative-macOS/releases/download/v1.0.0/SHA256SUMS.txt) |
 
 两个平台都适用于 **Steam 游戏 v0.114.0**，支持标准单人模式的铁甲战士、静默猎手、故障机器人、储君、亡灵契约师和愚者。
+
+已安装 Windows v1.1.0 的玩家可使用 4.5 MiB 的启动修复包。 [下载更新 ZIP](https://github.com/LinGinQiu/SpireNative-macOS/releases/download/v1.1.1/SpireNative-v1.1.0-Windows-x64-Startup-Update.zip)
 
 ## 安装
 
@@ -28,8 +30,8 @@ Windows 缺少 Visual C++ x64 运行库时，启动器会下载并校验微软�
 在保存 ZIP 的目录打开 PowerShell。下载断开时重新运行同一个命令，curl 会从已有文件大小继续下载。
 
 ```powershell
-curl.exe --fail --location --continue-at - --output SpireNative-v1.1.0-Windows-x64.zip https://github.com/LinGinQiu/SpireNative-macOS/releases/download/v1.1.0/SpireNative-v1.1.0-Windows-x64.zip
-Get-FileHash .\SpireNative-v1.1.0-Windows-x64.zip -Algorithm SHA256
+curl.exe --fail --location --continue-at - --output SpireNative-v1.1.1-Windows-x64.zip https://github.com/LinGinQiu/SpireNative-macOS/releases/download/v1.1.1/SpireNative-v1.1.1-Windows-x64.zip
+Get-FileHash .\SpireNative-v1.1.1-Windows-x64.zip -Algorithm SHA256
 ```
 
 将输出的 SHA-256 与下载表中的校验文件比对。macOS 上可在同一目录运行 `shasum -a 256 -c SHA256SUMS.txt`。

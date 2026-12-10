@@ -5,9 +5,11 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"time"
 )
 
@@ -55,13 +57,20 @@ func startNativeWorker(engine, graph string, characterID int) (*nativeWorker, er
 	replies := bufio.NewScanner(output)
 	replies.Buffer(make([]byte, 32<<10), workerReplyLimit)
 	w := &nativeWorker{cmd: cmd, input: input, output: replies}
-	hello, err := w.exchange(nil, 15*time.Second)
+	loadTimeout := 15 * time.Second
+	if runtime.GOOS == "windows" {
+		// Both FP32 profiles must load before the worker reports ready.
+		loadTimeout = 75 * time.Second
+	}
+	hello, err := w.exchange(nil, loadTimeout)
 	if err == nil && hello.Ready && hello.CharacterID == characterID {
 		return w, nil
 	}
 	w.stop()
 	if err == nil {
 		err = errors.New("原生后端未就绪或模型角色不匹配")
+	} else if errors.Is(err, errWorkerTimeout) {
+		err = fmt.Errorf("模型加载在 %s 内未完成：%w", loadTimeout, err)
 	}
 	return nil, err
 }
