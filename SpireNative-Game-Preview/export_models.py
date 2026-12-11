@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from test_model_roster import scenarios
+from upstream_release import check_upstream
 
 
 def share_weights(full_graph, compact_graph, output):
@@ -45,9 +46,7 @@ def main():
     parser.add_argument("--compact", action="store_true", help="export two input sizes per role with shared weights")
     args = parser.parse_args()
     upstream = args.work.resolve() / "upstream"
-    commit = subprocess.check_output(["git", "-C", upstream, "rev-parse", "HEAD"], text=True).strip()
-    if commit != "66b1322b3075e1e424f16dd48362c735d384dc7e":
-        raise SystemExit("Expected the pinned SpireAdvisor v1.8.0 checkout")
+    check_upstream(upstream)
     sys.path.insert(0, str(upstream / "server"))
     from spire.schema import ResetFlag, n_tables_for
     from spire.vocab import Vocab

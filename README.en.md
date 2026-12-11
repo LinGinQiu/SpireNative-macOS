@@ -6,6 +6,8 @@ SpireNative provides a native inference backend for SpireAdvisor in the Steam ed
 
 ## Downloads
 
+For game **v0.115.0**, use the [desktop preview](https://github.com/LinGinQiu/SpireNative-macOS/releases/tag/v1.2.0-preview.1). The stable releases in the table below target **v0.114.0**.
+
 | Platform | Stable release | ZIP | Checksums |
 | --- | --- | --- | --- |
 | Windows 10/11 x64 | [v1.1.1](https://github.com/LinGinQiu/SpireNative-macOS/releases/tag/v1.1.1) | [Windows ZIP (~421 MiB)](https://github.com/LinGinQiu/SpireNative-macOS/releases/download/v1.1.1/SpireNative-v1.1.1-Windows-x64.zip) | [SHA256SUMS.txt](https://github.com/LinGinQiu/SpireNative-macOS/releases/download/v1.1.1/SHA256SUMS.txt) |

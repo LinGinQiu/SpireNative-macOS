@@ -22,7 +22,7 @@ private struct AdvisorHello: Decodable {
     let available_models: [Model]?
 
     func compatible(allCharacters: Bool) -> Bool {
-        guard ok && server_version == "1.8.0" && ux_guard_enabled else { return false }
+        guard ok && server_version == advisorVersion && ux_guard_enabled else { return false }
         if !allCharacters {
             return model_character == "IRONCLAD" && model_file == "SpireNative 铁甲" && reset_flags == 16775963
         }
@@ -57,7 +57,7 @@ func probeBackend(port: Int = inferencePort, allCharacters: Bool = false) -> Bac
     }
     guard connected == 0 else { return errno == ECONNREFUSED ? .free : .occupied }
 
-    let hello = Data(#"{"op":"hello","client":"SpireAdvisor/1.8.0"}"#.utf8)
+    let hello = Data(#"{"op":"hello","client":"SpireAdvisor/\#(advisorVersion)"}"#.utf8)
     var request = Data()
     func appendLength(_ size: Int) {
         var number = UInt32(size).littleEndian

@@ -1,4 +1,4 @@
-// Deterministic UXGuard rules from SpireAdvisor v1.8.0 (MIT, YuuLuo).
+// Deterministic UXGuard rules from SpireAdvisor (MIT, YuuLuo).
 package main
 
 import (
@@ -8,6 +8,8 @@ import (
 
 type guardRules struct {
 	trial, shopPotion, sozu, entropic, buckle, frond, toad int
+	mirrorPrompt, chipPrompt, fiddle                       int
+	discardRelics, discardCards                            idSet
 	potionEvents, potionRelics                             idSet
 	enemyPowers, playerPowers, handDamage, keepPlaying     idSet
 	counterRelics, mutatingRelics                          idSet
@@ -33,6 +35,11 @@ func newGuardRules(v ruleVocab) *guardRules {
 		shopPotion: v.id("shop_section", "POTION"), sozu: v.id("relic", "SOZU"),
 		entropic: v.id("potion", "ENTROPIC_BREW"), buckle: v.id("relic", "BELT_BUCKLE"),
 		frond: v.id("relic", "DELICATE_FROND"), toad: v.id("relic", "PETRIFIED_TOAD"),
+		mirrorPrompt:  v.id("prompt_key", "relics/DOLLYS_MIRROR.selectionScreenPrompt"),
+		chipPrompt:    v.id("prompt_key", "relics/GAMBLING_CHIP.selectionScreenPrompt"),
+		fiddle:        v.id("relic", "FIDDLE"),
+		discardRelics: v.set("relic", "TINGSHA", "TOUGH_BANDAGES"),
+		discardCards:  v.set("card", "REFLEX", "TACTICIAN"),
 		potionEvents: v.set("event_option_key",
 			"DROWNING_BEACON.pages.INITIAL.options.BOTTLE", "ENDLESS_CONVEYOR.pages.ALL.options.SUSPICIOUS_CONDIMENT",
 			"POTION_COURIER.pages.INITIAL.options.GRAB_POTIONS", "POTION_COURIER.pages.INITIAL.options.RANSACK",
@@ -45,14 +52,15 @@ func newGuardRules(v ruleVocab) *guardRules {
 			"HARD_TO_KILL", "SANDPIT", "HEIST", "SWIPE", "REVIVE", "UNAWAKENED"),
 		playerPowers: powers("POISON", "CONSTRICT", "DOOM", "DEMISE", "DISINTEGRATION", "TAINTED", "SANDPIT",
 			"INSATIABLE_DOMINION", "MAGIC_BOMB", "COMBUST", "BRUTALITY", "PLAGUE", "BLASPHEMY", "STRANGLE",
-			"QUIETUS", "UNDERWORLD", "GRAVITY"),
+			"QUIETUS", "UNDERWORLD", "GRAVITY", "THE_GAMBIT"),
 		handDamage: v.set("card", "BAD_LUCK", "BECKON", "BURN", "DEBT", "DECAY", "INFECTION", "REGRET", "TOXIC", "WITHER"),
 		keepPlaying: v.set("card", "ALCHEMIZE", "FEED", "GENETIC_ALGORITHM", "HAND_OF_GREED", "NOT_YET", "SPOILS_MAP",
 			"SPUR", "THE_HUNT", "WISH", "BANDAGE_UP", "BITE", "REAPER", "SELF_REPAIR", "LESSON_LEARNED",
-			"RITUAL_DAGGER", "THE_SCYTHE", "BRIGHTEST_FLAME", "PROTECTOR", "SACRIFICE"),
+			"RITUAL_DAGGER", "THE_SCYTHE", "BRIGHTEST_FLAME", "PROTECTOR", "SACRIFICE", "SHOW_OFF", "GOOPY",
+			"MAD_SCIENCE", "FORBIDDEN_GRIMOIRE", "ROYALTIES"),
 		counterRelics: v.set("relic", "BOOK_OF_FIVE_RINGS", "NUNCHAKU", "PEN_NIB", "IRON_CLUB", "TUNING_FORK",
 			"BYRDPIP", "PAELS_LEGION", "RAZOR_TOOTH", "JOSS_PAPER", "INK_BOTTLE", "SUNDIAL", "HAPPY_FLOWER",
-			"INCENSE_BURNER", "BIRD_FACED_URN"),
+			"INCENSE_BURNER", "BIRD_FACED_URN", "FAKE_HAPPY_FLOWER", "PENDULUM", "POLLINOUS_CORE", "GALACTIC_DUST"),
 		mutatingRelics: v.set("relic", "MOLTEN_EGG", "TOXIC_EGG", "FROZEN_EGG", "FRESNEL_LENS", "GLITTER",
 			"SILKEN_TRESS", "WING_CHARM", "SILVER_CRUCIBLE", "LAVA_LAMP", "LASTING_CANDY", "PAELS_WING"),
 		relicNames: relicNames,
@@ -368,6 +376,72 @@ type guardDecision struct {
 	chosen   int
 }
 
+func (g *guardRules) mirrorBans(f observation, curses idSet) map[int]string {
+	if g.mirrorPrompt < 0 || f.global(globalKind) != kindCardSelect || f.global(globalPromptKey) != g.mirrorPrompt {
+		return nil
+	}
+	acts, cards := f.tables[tableActions], f.tables[tableCards]
+	blocked := make(map[int]string)
+	nonCurse := false
+	for i := range f.actions {
+		card := acts.at(i, actionSrcRow)
+		if acts.at(i, actionVerb) != selectCard || !cards.contains(card) {
+			continue
+		}
+		if curses[cards.at(card, cardID)] {
+			blocked[i] = "curse_copy"
+		} else {
+			nonCurse = true
+		}
+	}
+	if !nonCurse {
+		return nil
+	}
+	return blocked
+}
+
+func (g *guardRules) fiddleBans(f observation) map[int]string {
+	if g.chipPrompt < 0 || g.fiddle < 0 || f.global(globalKind) != kindCardSelect || f.global(globalPromptKey) != g.chipPrompt {
+		return nil
+	}
+	relics, seat := f.tables[tableRelics], f.global(globalActingSeat)
+	hasFiddle := false
+	for i := range relics.count() {
+		owner := relics.at(i, itemSeat)
+		if relics.at(i, itemZone) != itemOwned || (owner >= 0 && seat >= 0 && owner != seat) {
+			continue
+		}
+		id := relics.at(i, relicID)
+		if g.discardRelics[id] {
+			return nil
+		}
+		hasFiddle = hasFiddle || id == g.fiddle
+	}
+	if !hasFiddle {
+		return nil
+	}
+	const sly = 1 << 5
+	acts, cards := f.tables[tableActions], f.tables[tableCards]
+	hasConfirm := false
+	blocked := make(map[int]string)
+	for i := range f.actions {
+		switch acts.at(i, actionVerb) {
+		case confirmSelected:
+			hasConfirm = true
+		case selectCard:
+			card := acts.at(i, actionSrcRow)
+			if cards.contains(card) && (g.discardCards[cards.at(card, cardID)] || cards.at(card, cardKeywords)&sly != 0) {
+				return nil
+			}
+			blocked[i] = "fiddle_no_draw"
+		}
+	}
+	if !hasConfirm {
+		return nil
+	}
+	return blocked
+}
+
 func (g *guardRules) evaluate(f observation, raw *score, cycle []int, rules *menuRules, shop shopGuard,
 	rewards *rewardState, preinfer rawPreinfer) guardDecision {
 	acts, opts := f.tables[tableActions], f.tables[tableOptions]
@@ -384,8 +458,13 @@ func (g *guardRules) evaluate(f observation, raw *score, cycle []int, rules *men
 	reward := g.rewardBans(f, rules)
 	reopen := rewards.reopen(f, rules, reward, g.mutatingRelics, preinfer)
 	potions := g.potionBans(f, rules, shop)
+	mirror := g.mirrorBans(f, rules.curses)
+	fiddle := g.fiddleBans(f)
 	effective := make(map[int]string)
-	for _, group := range []map[int]string{unsafe, reward, reopen, potions} {
+	for _, group := range []map[int]string{unsafe, reward, reopen, potions, mirror, fiddle} {
+		if len(group) == 0 {
+			continue
+		}
 		combined := maps.Clone(effective)
 		maps.Copy(combined, group)
 		nLegal := 0
@@ -421,8 +500,12 @@ func (g *guardRules) evaluate(f observation, raw *score, cycle []int, rules *men
 			if reopen[original] == "preinfer_skip" {
 				d.reason = "preinfer_skip"
 			}
-		default:
+		case potions[original] != "":
 			d.event, d.reason = "pointless_potion_discard", potions[original]
+		case mirror[original] != "":
+			d.event, d.reason = "dollys_mirror_curse", mirror[original]
+		case fiddle[original] != "":
+			d.event, d.reason = "fiddle_gambling_chip", fiddle[original]
 		}
 	} else if len(unsafe) > 0 {
 		kept := true

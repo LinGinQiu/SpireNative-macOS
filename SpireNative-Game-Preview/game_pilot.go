@@ -419,7 +419,7 @@ func (p *pilot) modelMeta(r *role) obj {
 	if p.selected != nil {
 		mode, selection = "manual", p.selected.character
 	}
-	return obj{"ok": true, "server": "advisor/1", "server_version": "1.8.0",
+	return obj{"ok": true, "server": "advisor/1", "server_version": "1.9.0",
 		"reset_flags": r.flags, "model_character": r.character, "model_is_dread": false, "model_file": r.label(),
 		"selection_mode": mode, "selected_model": selection,
 		"auto_switch_models": p.selected == nil, "ux_guard_enabled": p.guard != nil, "model": r.summary(p.rules != nil)}
@@ -581,6 +581,13 @@ func main() {
 		os.Exit(1)
 	}
 	defer l.Close()
+	// The Workshop mod owns the write end of stdin. EOF also covers a game crash.
+	if os.Getenv("SPIRENATIVE_STOP_ON_STDIN_EOF") == "1" {
+		go func() {
+			_, _ = io.Copy(io.Discard, os.Stdin)
+			_ = l.Close()
+		}()
+	}
 	var guard *guardRules
 	if rules != nil && os.Getenv("SPIRENATIVE_UX_GUARD") != "0" {
 		guard = newGuardRules(rules.vocab)
@@ -608,7 +615,9 @@ func main() {
 	for {
 		c, e := l.AcceptTCP()
 		if e != nil {
-			fmt.Println("预览结束：", e)
+			if !errors.Is(e, net.ErrClosed) {
+				fmt.Println("预览结束：", e)
+			}
 			return
 		}
 		go p.serve(c)

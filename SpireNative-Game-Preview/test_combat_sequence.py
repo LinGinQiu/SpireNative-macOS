@@ -136,7 +136,7 @@ def main():
         assert max_error < 2e-4, max_error
 
     with server() as port, AdvisorClient(port=port, timeout=10) as client:
-        hello = client.call({"op": "hello", "client": "SpireAdvisor/1.8.0"})
+        hello = client.call({"op": "hello", "client": "SpireAdvisor/1.9.0"})
         assert hello["model"]["tokenizer"]["reset_flags"] == flags
 
         def request(payload, req_id, *, row=-1, previous=None, game="sequence", peek=False):

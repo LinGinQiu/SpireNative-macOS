@@ -13,10 +13,7 @@ root="$(cd -- "$(dirname -- "$0")" && pwd)"
 src="$root/SpireNative-Game-Preview"
 upstream="$(cd -- "$2" && pwd)"
 graphs="$(cd -- "$3" && pwd)"
-if [[ "$(git -C "$upstream" rev-parse HEAD)" != 66b1322b3075e1e424f16dd48362c735d384dc7e ]]; then
-    echo 'Expected the pinned SpireAdvisor v1.8.0 checkout.' >&2
-    exit 2
-fi
+python3 -B "$src/upstream_release.py" "$upstream"
 printf '%s  %s\n' b678fc3c2354c771fea4fba420edeccfba205140088334df801e7fc40e83a57a "$1" | shasum -a 256 -c -
 work="$(mktemp -d "${TMPDIR:-/tmp}/spirenative-build.XXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
@@ -34,8 +31,17 @@ cp "$upstream/vocab/vocab.json" "$upstream/vocab/removal-ratings.json" "$runtime
 cp "$src/mac-launcher/selftest.obs" "$runtime/"
 
 models=(ironclad silent defect regent necrobinder fool)
+model_assets=()
 for model in "${models[@]}"; do
-    cp "$graphs/$model-fp32.onnx" "$runtime/"
+    model_assets+=("$model-fp32.onnx")
+done
+if compgen -G "$graphs/*-small-fp32.onnx" >/dev/null || compgen -G "$graphs/*-fp32.weights" >/dev/null; then
+    for model in "${models[@]}"; do
+        model_assets+=("$model-small-fp32.onnx" "$model-fp32.weights")
+    done
+fi
+for asset in "${model_assets[@]}"; do
+    cp "$graphs/$asset" "$runtime/"
 done
 
 export MACOSX_DEPLOYMENT_TARGET=13.3
@@ -46,7 +52,7 @@ CGO_ENABLED=0 go build -trimpath -buildvcs=false -o "$runtime/game_pilot" "$src"
 "$runtime/raw_pilot" "$runtime/ironclad-fp32.onnx" "$runtime/selftest.obs"
 (
     cd -- "$runtime"
-    shasum -a 256 game_pilot raw_pilot ./*-fp32.onnx lib/libonnxruntime.1.20.1.dylib \
+    shasum -a 256 game_pilot raw_pilot "${model_assets[@]}" lib/libonnxruntime.1.20.1.dylib \
         selftest.obs vocab/vocab.json vocab/removal-ratings.json | sed 's@  \./@  @' > SHA256SUMS
 )
 bash "$root/SpireNative-OneClick/build_app.sh" "$runtime" "$4" "$5"

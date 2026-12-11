@@ -34,6 +34,7 @@ const (
 	globalActingSeat = 5
 	globalMode       = 7
 	globalInCombat   = 19
+	globalPromptKey  = 24
 	globalSelectMax  = 28
 	globalSelected   = 29
 	globalEvent      = 31
@@ -44,6 +45,7 @@ const (
 	cardZone      = 0
 	cardID        = 4
 	cardUpgrade   = 5
+	cardKeywords  = 11
 	cardEnchant   = 12
 	itemSeat      = 0
 	itemZone      = 1

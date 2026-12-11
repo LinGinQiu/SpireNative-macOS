@@ -6,6 +6,8 @@ SpireNative 为 Steam 版《杀戮尖塔 2》的 SpireAdvisor 提供原生推理
 
 ## 下载
 
+游戏已更新到 **v0.115.0** 的玩家可测试 [桌面预发布](https://github.com/LinGinQiu/SpireNative-macOS/releases/tag/v1.2.0-preview.1)。下表的两个正式版对应 **v0.114.0**。
+
 | 平台 | 正式版 | 安装包 | 校验文件 |
 | --- | --- | --- | --- |
 | Windows 10/11 x64 | [v1.1.1](https://github.com/LinGinQiu/SpireNative-macOS/releases/tag/v1.1.1) | [Windows ZIP（约 421 MiB）](https://github.com/LinGinQiu/SpireNative-macOS/releases/download/v1.1.1/SpireNative-v1.1.1-Windows-x64.zip) | [SHA256SUMS.txt](https://github.com/LinGinQiu/SpireNative-macOS/releases/download/v1.1.1/SHA256SUMS.txt) |

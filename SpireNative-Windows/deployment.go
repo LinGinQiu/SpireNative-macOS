@@ -18,8 +18,8 @@ const (
 	gameID            = "2868840"
 	workshopID        = "3845124339"
 	gameExecutable    = "SlayTheSpire2.exe"
-	gameVersion       = "v0.114.0"
-	advisorVersion    = "1.8.0"
+	gameVersion       = "v0.115.0"
+	advisorVersion    = "1.9.0"
 	inferenceAddress  = "127.0.0.1:47800"
 	advisorConfigName = "SpireAdvisor.config.json"
 )
@@ -58,6 +58,7 @@ const (
 	install
 	createSettings
 	updateSettings
+	upgradeMod
 )
 
 var (
@@ -142,10 +143,18 @@ func findGame(steamRoot, userData string) (installation, error) {
 }
 
 func isAdvisor(path string) bool {
+	return advisorAtVersion(path, advisorVersion)
+}
+
+func advisorAtVersion(path, version string) bool {
+	dir, err := os.Lstat(path)
+	if err != nil || !dir.IsDir() {
+		return false
+	}
 	var manifest struct{ ID, Version string }
 	return regular(filepath.Join(path, "SpireAdvisor.dll")) &&
 		decodeJSON(filepath.Join(path, "SpireAdvisor.json"), &manifest) == nil &&
-		manifest.ID == "SpireAdvisor" && manifest.Version == advisorVersion
+		manifest.ID == "SpireAdvisor" && manifest.Version == version
 }
 
 func findWorkshop(libraries []string) string {
@@ -174,7 +183,10 @@ func inspectAdvisor(g installation) (setup, error) {
 		return install, nil
 	}
 	if !isAdvisor(dir) {
-		return ready, errors.New("安装中的 SpireAdvisor 不完整或版本不符。需要 SpireAdvisor 1.8.0。")
+		if g.workshop == "" && advisorAtVersion(dir, "1.8.0") {
+			return upgradeMod, nil
+		}
+		return ready, fmt.Errorf("安装中的 SpireAdvisor 不完整或版本不符。需要 SpireAdvisor %s。", advisorVersion)
 	}
 	if !exists(config) {
 		return createSettings, nil
@@ -232,7 +244,7 @@ func copyMod(source, target string) error {
 	})
 }
 
-func prepareAdvisor(g installation, source string, gameRunning, allowUpdate bool) (setup, error) {
+func prepareAdvisor(g installation, source string, gameRunning bool, approved setup) (setup, error) {
 	action, err := inspectAdvisor(g)
 	if err != nil || action == ready {
 		return action, err
@@ -242,14 +254,17 @@ func prepareAdvisor(g installation, source string, gameRunning, allowUpdate bool
 	}
 	dir, config := g.modAndConfig()
 	switch action {
-	case install:
+	case install, upgradeMod:
+		if action == upgradeMod && approved != upgradeMod {
+			return action, nil
+		}
 		if !isAdvisor(source) {
-			return action, errors.New("程序包缺少 SpireAdvisor 1.8.0。")
+			return action, fmt.Errorf("程序包缺少 SpireAdvisor %s。", advisorVersion)
 		}
 		if err := os.MkdirAll(filepath.Dir(dir), 0755); err != nil {
 			return action, err
 		}
-		staged, err := os.MkdirTemp(filepath.Dir(dir), ".spirenative-install-")
+		staged, err := os.MkdirTemp(g.dir, ".spirenative-install-")
 		if err != nil {
 			return action, err
 		}
@@ -257,14 +272,42 @@ func prepareAdvisor(g installation, source string, gameRunning, allowUpdate bool
 		if err := copyMod(source, staged); err != nil {
 			return action, err
 		}
-		data, err := nativeSettings(nil)
+		var settings map[string]json.RawMessage
+		if action == upgradeMod && exists(config) {
+			if info, err := os.Lstat(config); err != nil || !info.Mode().IsRegular() {
+				return action, fmt.Errorf("无法更新配置 %s", config)
+			}
+			if err := decodeJSON(config, &settings); err != nil {
+				return action, err
+			}
+		}
+		data, err := nativeSettings(settings)
 		if err != nil {
 			return action, err
 		}
 		if err := os.WriteFile(filepath.Join(staged, advisorConfigName), data, 0600); err != nil {
 			return action, err
 		}
-		return action, os.Rename(staged, dir)
+		if action == install {
+			return action, os.Rename(staged, dir)
+		}
+		backup, err := os.MkdirTemp(g.dir, ".spirenative-mod-backup-")
+		if err != nil {
+			return action, err
+		}
+		defer os.Remove(backup) // Removes only an empty backup directory.
+		previous := filepath.Join(backup, "SpireAdvisor")
+		if err := os.Rename(dir, previous); err != nil {
+			return action, err
+		}
+		if err := os.Rename(staged, dir); err != nil {
+			if restore := os.Rename(previous, dir); restore != nil {
+				return action, fmt.Errorf("更新失败，旧 Mod 已备份至 %s：%w", previous, errors.Join(err, restore))
+			}
+			return action, err
+		}
+		fmt.Printf("旧 Mod 已备份至 %s\n", previous)
+		return action, nil
 	case createSettings:
 		if err := os.MkdirAll(filepath.Dir(config), 0755); err != nil {
 			return action, err
@@ -275,7 +318,7 @@ func prepareAdvisor(g installation, source string, gameRunning, allowUpdate bool
 		}
 		return action, writeConfig(config, data, false)
 	case updateSettings:
-		if allowUpdate {
+		if approved == updateSettings {
 			return action, updateConfig(config)
 		}
 	}

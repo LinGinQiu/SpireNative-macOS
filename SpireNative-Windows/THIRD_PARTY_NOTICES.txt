@@ -1,5 +1,5 @@
-SpireNative 包含 YuuLuo 的 SpireAdvisor v1.8.0 Mod，并使用由其 SpireNet v2.1 checkpoint 转换的 FP32 模型。
-https://github.com/YuuLuo/spire-advisor/releases/tag/v1.8.0
+SpireNative 包含 YuuLuo 的 SpireAdvisor v1.9.0 Mod，并使用由其 SpireNet v2.1 checkpoint 转换的 FP32 模型。
+https://github.com/YuuLuo/spire-advisor/releases/tag/v1.9.0
 https://github.com/YuuLuo/spirenet/releases/tag/v2.1
 
 Mod 和 Runtime 目录内有对应的原始许可证。Runtime 还包含 ONNX Runtime CPU、Go 运行时及其许可证。

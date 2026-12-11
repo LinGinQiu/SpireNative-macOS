@@ -16,10 +16,7 @@ if [[ -e "$output" || -L "$output" ]]; then
     echo "Choose a new output directory: $output" >&2
     exit 2
 fi
-if [[ "$(git -C "$upstream" rev-parse HEAD)" != 66b1322b3075e1e424f16dd48362c735d384dc7e ]]; then
-    echo 'Expected the pinned SpireAdvisor v1.8.0 checkout.' >&2
-    exit 2
-fi
+python3 -B "$root/SpireNative-Game-Preview/upstream_release.py" "$upstream"
 printf '%s  %s\n' 78d447051e48bd2e1e778bba378bec4ece11191c9e538cf7b2c4a4565e8f5581 "$ort_zip" | shasum -a 256 -c -
 work="$(mktemp -d "$(dirname -- "$output")/.spirenative-windows.XXXXXX")"
 trap 'rm -rf -- "$work"' EXIT

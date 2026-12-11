@@ -86,7 +86,8 @@ def run(client, upstream, weights, audit, seed, compact):
 
     torch.set_num_threads(1)
     torch.set_num_interop_threads(1)
-    hello = client.call({"op": "hello", "client": "SpireAdvisor/1.8.0"})
+    hello = client.call({"op": "hello", "client": "SpireAdvisor/1.9.0"})
+    assert hello["server_version"] == "1.9.0", hello
     flags = hello["reset_flags"]
     assert hello["selected_model"] == "auto"
     assert {m["character"]: m["tokenizer"]["reset_flags"] for m in hello["available_models"]} == {

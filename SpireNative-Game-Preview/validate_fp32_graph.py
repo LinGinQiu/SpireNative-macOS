@@ -1,6 +1,7 @@
 """Developer-only: export a pinned SpireNet v2.1 FP32 checkpoint and compare CPU outputs."""
-import argparse,dataclasses,hashlib,json,struct,subprocess,sys,zipfile
+import argparse,dataclasses,hashlib,json,struct,sys,zipfile
 from pathlib import Path
+from upstream_release import check_upstream
 
 def check(ok,msg):
     if not ok: raise ValueError(msg)
@@ -38,8 +39,7 @@ def main():
     a=p.parse_args()
     d=a.work.resolve(); out=a.out.resolve()
     up=d/"upstream"
-    commit=subprocess.check_output(["git","-C",str(up),"rev-parse","HEAD"],text=True).strip()
-    check(commit=="66b1322b3075e1e424f16dd48362c735d384dc7e","wrong upstream commit")
+    commit=check_upstream(up)
     audit=Path(__file__).resolve().parent.parent/"SpireNative-Model-Downloader"/"model-audit.json"
     role=json.loads(audit.read_text())[a.role]
     ckpt=(a.models_dir or d)/role["filename"]

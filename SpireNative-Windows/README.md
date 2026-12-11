@@ -1,6 +1,6 @@
 # Windows x64 预览
 
-以 Windows 10/11 x64、Steam 游戏 v0.114.0 和标准单人模式为目标。Windows 启动器使用控制台显示安装进度和推理状态。解压发行包后打开 `SpireNative.exe`，使用期间保持启动器窗口打开。包内的 [README.txt](README.txt) 写明了首次安装步骤。
+以 Windows 10/11 x64、Steam 游戏 v0.115.0 和标准单人模式为目标。Windows 启动器使用控制台显示安装进度和推理状态。解压发行包后打开 `SpireNative.exe`，使用期间保持启动器窗口打开。包内的 [README.txt](README.txt) 写明了首次安装步骤。
 
 ## 构建
 

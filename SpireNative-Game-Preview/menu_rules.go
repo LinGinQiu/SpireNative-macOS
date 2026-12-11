@@ -1,4 +1,4 @@
-// Menu policy ported from SpireAdvisor v1.8.0 (MIT, YuuLuo).
+// Menu policy ported from SpireAdvisor (MIT, YuuLuo).
 package main
 
 import (
@@ -42,6 +42,7 @@ type menuRules struct {
 	vocab    ruleVocab
 	removals map[int]removalCard
 	starters map[int]map[int]int
+	curses   idSet
 
 	cardPacks, cardRelics, goldRelics, beneficialEnchants, freeRest idSet
 	gold, potion, relic, ectoplasm, miniTent, potionBelt            int
@@ -55,7 +56,7 @@ func loadMenuRules(dir string) (*menuRules, error) {
 		return nil, err
 	}
 	if fmt.Sprintf("%x", sha256.Sum256(vocabBytes)) != "a6a7f3fac51541e404aaca4e13ded146d4f642fa353ca2480e8d37cab1ab4c77" {
-		return nil, errors.New("vocabulary differs from the pinned v1.8.0 release")
+		return nil, errors.New("vocabulary differs from the pinned SpireNet v2.1 vocabulary")
 	}
 	var vocabFile struct {
 		Categories map[string]struct{ Entries []string }
@@ -77,8 +78,8 @@ func loadMenuRules(dir string) (*menuRules, error) {
 		return nil, err
 	}
 	ratingBytes = bytes.ReplaceAll(ratingBytes, []byte("\r\n"), []byte("\n"))
-	if fmt.Sprintf("%x", sha256.Sum256(ratingBytes)) != "bedd9a4bed5d081b376f69d8969090ec148eb2a1b7011ffc44b20dd46b39430b" {
-		return nil, errors.New("removal ratings differ from the pinned v1.8.0 release")
+	if fmt.Sprintf("%x", sha256.Sum256(ratingBytes)) != "be6e634ca01eb21aef7b4ce4c874e4f15b515c2486849ac834543658fc93c24f" {
+		return nil, errors.New("removal ratings differ from the pinned v1.9.0 release")
 	}
 	var ratingFile struct {
 		Ratings        map[string]int
@@ -115,10 +116,10 @@ func loadMenuRules(dir string) (*menuRules, error) {
 
 	const rewardType = "enum:RewardType"
 	return &menuRules{
-		vocab: vocab, removals: cards, starters: starters,
+		vocab: vocab, removals: cards, starters: starters, curses: curses,
 		cardPacks: vocab.set(rewardType, "Card", "SpecialCard"),
 		cardRelics: vocab.set("relic", "BOOK_OF_FIVE_RINGS", "LUCKY_FYSH", "MOLTEN_EGG",
-			"TOXIC_EGG", "FROZEN_EGG", "FRESNEL_LENS"),
+			"TOXIC_EGG", "FROZEN_EGG", "FRESNEL_LENS", "LAVA_LAMP", "WING_CHARM"),
 		goldRelics: vocab.set("relic", "BOWLER_HAT", "DRAGON_FRUIT"),
 		beneficialEnchants: vocab.set("enchantment", "SHARP", "ADROIT", "INSTINCT", "NIMBLE",
 			"MOMENTUM", "VIGOROUS", "SOWN", "SWIFT", "CLONE", "INKY", "SLUMBERING_ESSENCE"),

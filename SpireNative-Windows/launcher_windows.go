@@ -209,14 +209,14 @@ func launch() error {
 				return err
 			}
 		}
-		setupNames := [...]string{"ready", "install", "createSettings", "updateSettings"}
+		setupNames := [...]string{"ready", "install", "createSettings", "updateSettings", "upgradeMod"}
 		fmt.Printf("steam installed\ngame %s\nmod %s\nnative models %d\nbackend %s\n",
 			gameVersion, setupNames[action], len(roleFlags), status)
 		return nil
 	}
 
 	next := bufio.NewReader(os.Stdin)
-	allowUpdate := false
+	approved := ready
 	if action != ready {
 		running, err := gameIsRunning()
 		if err != nil {
@@ -226,13 +226,17 @@ func launch() error {
 			return errGameRunning
 		}
 	}
-	if action == updateSettings {
-		fmt.Print("SpireAdvisor 正在使用另一套推理连接。输入 Y 并按回车备份配置、切换到本机后端。 ")
+	if action == updateSettings || action == upgradeMod {
+		if action == upgradeMod {
+			fmt.Printf("检测到旧版 SpireAdvisor。输入 Y 并按回车备份旧 Mod、保留设置并升级到 %s。 ", advisorVersion)
+		} else {
+			fmt.Print("SpireAdvisor 正在使用另一套推理连接。输入 Y 并按回车备份配置、切换到本机后端。 ")
+		}
 		answer, _ := next.ReadString('\n')
-		allowUpdate = strings.EqualFold(strings.TrimSpace(answer), "y")
-		if !allowUpdate {
+		if !strings.EqualFold(strings.TrimSpace(answer), "y") {
 			return nil
 		}
+		approved = action
 	}
 	if status == free {
 		if err := ensureWindowsLoader(runtime, false); err != nil {
@@ -249,12 +253,12 @@ func launch() error {
 	if err != nil {
 		return err
 	}
-	result, err := prepareAdvisor(game, filepath.Join(root, "Mod", "SpireAdvisor"), running, allowUpdate)
+	result, err := prepareAdvisor(game, filepath.Join(root, "Mod", "SpireAdvisor"), running, approved)
 	if err != nil {
 		return err
 	}
-	if result == updateSettings && !allowUpdate {
-		return errors.New("SpireAdvisor 的连接配置发生变化，请重新打开启动器。")
+	if (result == updateSettings || result == upgradeMod) && result != approved {
+		return errors.New("SpireAdvisor 安装或配置发生变化，请重新打开启动器。")
 	}
 	start := exec.Command(steam, "-applaunch", gameID)
 	start.Dir = filepath.Dir(steam)

@@ -33,7 +33,7 @@ struct DeploymentChecks {
         let plist = try PropertyListSerialization.data(fromPropertyList: gameInfo, format: .xml, options: 0)
         try plist.write(to: game.appendingPathComponent("Contents/Info.plist"))
         let release = metadata.appendingPathComponent("release_info.json")
-        try Data(#"{"version":"v0.114.0"}"#.utf8).write(to: release)
+        try Data(#"{"version":"v0.115.0"}"#.utf8).write(to: release)
 
         let sharedConfig = root.appendingPathComponent("Support/SpireAdvisor.config.json")
         let tool = Deployment(resources: resources, steam: steam, userConfig: sharedConfig)
@@ -42,32 +42,53 @@ struct DeploymentChecks {
         let first = try tool.inspectAdvisor(found)
         try check(first == .install && found.app.path == game.path, "secondary Steam library discovery")
         do {
-            try tool.prepareAdvisor(found, gameRunning: true, allowSettingsUpdate: false)
+            try tool.prepareAdvisor(found, gameRunning: true, approved: nil)
             throw CheckFailed(message: "installed Mod while game was open")
         } catch DeploymentIssue.gameInUse {}
 
-        let installed = try tool.prepareAdvisor(found, gameRunning: false, allowSettingsUpdate: false)
+        let installed = try tool.prepareAdvisor(found, gameRunning: false, approved: nil)
         let afterward = try tool.inspectAdvisor(found)
         try check(installed == .install && afterward == .ready, "clean install and local back-end settings")
         let originalDLL = try Data(contentsOf: tool.sourceMod.appendingPathComponent("SpireAdvisor.dll"))
         let installedDLL = try Data(contentsOf: found.advisor.appendingPathComponent("SpireAdvisor.dll"))
         try check(originalDLL == installedDLL, "Mod binary bytes")
 
+        let modManifest = found.advisor.appendingPathComponent("SpireAdvisor.json")
+        let oldManifest = Data(#"{"id":"SpireAdvisor","version":"1.8.0"}"#.utf8)
+        let oldConfig = Data(#"{"auto_manage_server":true,"autoplay_enabled":true,"custom":"keep"}"#.utf8)
+        try oldManifest.write(to: modManifest)
+        try oldConfig.write(to: found.config)
+        do {
+            try tool.prepareAdvisor(found, gameRunning: false, approved: .updateSettings)
+            throw CheckFailed(message: "upgraded Mod without matching approval")
+        } catch DeploymentIssue.modUpgrade {}
+        let upgrade = try tool.prepareAdvisor(found, gameRunning: false, approved: .upgradeMod)
+        let afterUpgrade = try tool.inspectAdvisor(found)
+        try check(upgrade == .upgradeMod && afterUpgrade == .ready, "upgraded Mod is ready")
+        let appFiles = try FileManager.default.contentsOfDirectory(at: found.mods.deletingLastPathComponent(),
+                                                                   includingPropertiesForKeys: nil)
+        guard let oldMod = appFiles.first(where: { $0.lastPathComponent.hasPrefix(".spirenative-mod-backup-") }) else {
+            throw CheckFailed(message: "old Mod backup missing")
+        }
+        let savedConfig = try Data(contentsOf: oldMod.appendingPathComponent("SpireAdvisor.config.json"))
+        let upgradedConfig = try String(contentsOf: found.config, encoding: .utf8)
+        try check(savedConfig == oldConfig && upgradedConfig.contains(#""keep""#), "upgrade backed up and preserved settings")
+
         let ready = Data(#"{"server_host":"localhost","auto_manage_server":false,"autoplay_enabled":true,"custom":"keep"}"#.utf8)
         try ready.write(to: found.config)
-        let reuse = try tool.prepareAdvisor(found, gameRunning: true, allowSettingsUpdate: false)
+        let reuse = try tool.prepareAdvisor(found, gameRunning: true, approved: nil)
         let unchanged = try Data(contentsOf: found.config)
         try check(reuse == .ready && ready == unchanged, "existing settings preserved")
 
         let conflict = Data(#"{"server_host":"192.0.2.1","server_port":6000,"auto_manage_server":true,"autoplay_enabled":true,"custom":"keep"}"#.utf8)
         try conflict.write(to: found.config)
         do {
-            try tool.prepareAdvisor(found, gameRunning: false, allowSettingsUpdate: false)
+            try tool.prepareAdvisor(found, gameRunning: false, approved: nil)
             throw CheckFailed(message: "changed settings without approval")
         } catch DeploymentIssue.settingsConflict {}
         let beforeRepair = try Data(contentsOf: found.config)
         try check(conflict == beforeRepair, "conflict left the config intact")
-        let repaired = try tool.prepareAdvisor(found, gameRunning: false, allowSettingsUpdate: true)
+        let repaired = try tool.prepareAdvisor(found, gameRunning: false, approved: .updateSettings)
         let newSetup = try tool.inspectAdvisor(found)
         let configFiles = try FileManager.default.contentsOfDirectory(at: found.advisor, includingPropertiesForKeys: nil)
         guard let backup = configFiles.first(where: { $0.pathExtension == "backup" }) else {
@@ -89,18 +110,18 @@ struct DeploymentChecks {
         } catch DeploymentIssue.duplicateMod {}
         try FileManager.default.removeItem(at: found.localAdvisor)
         let reuseWorkshop = try tool.findGame()
-        let workshopSetup = try tool.prepareAdvisor(reuseWorkshop, gameRunning: false, allowSettingsUpdate: false)
+        let workshopSetup = try tool.prepareAdvisor(reuseWorkshop, gameRunning: false, approved: nil)
         let workshopReady = try tool.inspectAdvisor(reuseWorkshop)
         try check(reuseWorkshop.advisor.path == workshop.path && reuseWorkshop.config == sharedConfig &&
                   workshopSetup == .createSettings && workshopReady == .ready, "reused subscribed Mod and user config")
         try check(!FileManager.default.fileExists(atPath: found.localAdvisor.path), "installed duplicate workshop Mod")
 
-        try Data(#"{"version":"v0.115.0"}"#.utf8).write(to: release)
+        try Data(#"{"version":"v0.114.0"}"#.utf8).write(to: release)
         do {
             _ = try tool.findGame()
             throw CheckFailed(message: "accepted incompatible game")
-        } catch DeploymentIssue.unsupportedGame("v0.115.0") {}
-        print("PASS: secondary Steam library, first install, existing settings, Workshop reuse, duplicate detection, game version")
+        } catch DeploymentIssue.unsupportedGame("v0.114.0") {}
+        print("PASS: secondary Steam library, first install, local Mod upgrade, existing settings, Workshop reuse, duplicate detection, game version")
 
         if args.contains("--network") {
             let (fd, port) = try localPort()

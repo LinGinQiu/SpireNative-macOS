@@ -53,7 +53,7 @@ final class LauncherWindow: NSObject, NSApplicationDelegate {
     private let message = NSTextField(wrappingLabelWithString: "")
     private let retry = NSButton(title: "重试", target: nil, action: nil)
     private let spinner = NSProgressIndicator()
-    private var acceptSettingsUpdate = false
+    private var approvedSetup: AdvisorSetup?
 
     init(deployment: Deployment) {
         self.deployment = deployment
@@ -109,7 +109,7 @@ final class LauncherWindow: NSObject, NSApplicationDelegate {
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
-        launch(allowSettingsUpdate: false)
+        launch()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -119,7 +119,7 @@ final class LauncherWindow: NSObject, NSApplicationDelegate {
     }
 
     @objc private func retryLaunch() {
-        launch(allowSettingsUpdate: acceptSettingsUpdate)
+        launch(approved: approvedSetup)
     }
 
     private func progress(_ title: String, _ detail: String) {
@@ -130,16 +130,26 @@ final class LauncherWindow: NSObject, NSApplicationDelegate {
     }
 
     private func showError(_ error: Error) {
-        if case .settingsConflict? = error as? DeploymentIssue { acceptSettingsUpdate = true }
-        else { acceptSettingsUpdate = false }
-        heading.stringValue = acceptSettingsUpdate ? "确认连接设置" : "启动需要处理"
+        switch error as? DeploymentIssue {
+        case .settingsConflict:
+            approvedSetup = .updateSettings
+            heading.stringValue = "确认连接设置"
+            retry.title = "备份并切换连接"
+        case .modUpgrade:
+            approvedSetup = .upgradeMod
+            heading.stringValue = "升级 SpireAdvisor"
+            retry.title = "备份并升级"
+        default:
+            approvedSetup = nil
+            heading.stringValue = "启动需要处理"
+            retry.title = "重试"
+        }
         message.stringValue = error.localizedDescription
-        retry.title = acceptSettingsUpdate ? "备份并切换连接" : "重试"
         retry.isHidden = false
         spinner.stopAnimation(nil)
     }
 
-    private func launch(allowSettingsUpdate: Bool) {
+    private func launch(approved: AdvisorSetup? = nil) {
         progress("正在检查游戏", "正在核对 Steam 安装、Mod 和原生模型。")
         guard let steam = findSteam() else {
             showError(DeploymentIssue.steamUnavailable)
@@ -152,7 +162,7 @@ final class LauncherWindow: NSObject, NSApplicationDelegate {
                 if probeBackend(allCharacters: deployment.allCharacters) == .occupied { throw DeploymentIssue.portOccupied }
                 let running = NSRunningApplication.runningApplications(withBundleIdentifier: gameBundleID).first
                 let setup = try deployment.prepareAdvisor(game, gameRunning: running != nil,
-                                                          allowSettingsUpdate: allowSettingsUpdate)
+                                                          approved: approved)
                 DispatchQueue.main.async { [self] in
                     progress("正在启动推理", "正在预热默认模型。")
                 }

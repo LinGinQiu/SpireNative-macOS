@@ -1,4 +1,4 @@
-"""Synthetic scene OBS for development comparisons with SpireAdvisor v1.8.0."""
+"""Synthetic scene OBS for development comparisons with SpireAdvisor v1.9.0."""
 
 import struct
 from pathlib import Path
@@ -202,6 +202,26 @@ def menu_scenes(payload, vocab):
             [action(Verb.SELECT_CARD, Table.CARDS, i) for i in range(2)] + [action(Verb.CANCEL)],
             room=room, floor=floor, cards=choices,
             globals_={G.KIND_SUB: sub, G.SEL_FLAGS: SelFlag.CANCELABLE, G.SEL_MIN: 1, G.SEL_MAX: 1},
+        )
+
+    choose_cards = [action(Verb.SELECT_CARD, Table.CARDS, i) for i in range(2)]
+    cursed = choices[0].copy()
+    cursed[CardCol.CARD_ID] = vid("card", "REGRET")
+    mirror_prompt = vid("prompt_key", "relics/DOLLYS_MIRROR.selectionScreenPrompt")
+    for name, cards in (("mirror_mixed", [cursed, choices[1]]), ("mirror_curse_only", [cursed, cursed])):
+        yield name, menu(
+            Kind.CARD_SELECT, 37, choose_cards, cards=cards,
+            globals_={G.KIND_SUB: CardSelectSub.DECK_GENERIC, G.SEL_MIN: 1, G.SEL_MAX: 1, G.PROMPT_KEY: mirror_prompt},
+        )
+
+    chip_prompt = vid("prompt_key", "relics/GAMBLING_CHIP.selectionScreenPrompt")
+    sly = choices[0].copy()
+    sly[CardCol.KEYWORD_BITS] |= 1 << 5
+    for name, cards in (("fiddle_chip", choices), ("fiddle_chip_sly", [sly, choices[1]])):
+        yield name, menu(
+            Kind.CARD_SELECT, 38, choose_cards + [action(Verb.CONFIRM_SELECTION)], room="Monster", cards=cards,
+            relics=[relic("FIDDLE", zone=ItemZone.OWNED), relic("GAMBLING_CHIP", zone=ItemZone.OWNED, pos=1)],
+            globals_={G.KIND_SUB: CardSelectSub.HAND_DISCARD, G.SEL_MAX: 2, G.PROMPT_KEY: chip_prompt},
         )
 
     yield "treasure", menu(

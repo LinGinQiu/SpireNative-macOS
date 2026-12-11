@@ -68,7 +68,7 @@ func probeBackend(address string) backendStatus {
 	}
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(800 * time.Millisecond))
-	const header = `{"op":"hello","client":"SpireAdvisor/1.8.0"}`
+	const header = `{"op":"hello","client":"SpireAdvisor/` + advisorVersion + `"}`
 	payload := binary.LittleEndian.AppendUint32(nil, uint32(len(header)+4))
 	payload = binary.LittleEndian.AppendUint32(payload, uint32(len(header)))
 	payload = append(payload, header...)
