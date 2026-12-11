@@ -134,6 +134,7 @@ final class Backend {
         let process = Process()
         process.executableURL = runtime.appendingPathComponent("game_pilot")
         process.currentDirectoryURL = runtime
+        process.qualityOfService = .userInitiated
         let model = allCharacters ? "--all-characters" : "./ironclad-fp32.onnx"
         process.arguments = ["./raw_pilot", model, String(port)]
         let output = Pipe()
@@ -148,7 +149,16 @@ final class Backend {
         }
         process.standardOutput = output
         process.standardError = output
-        try process.run()
+        // Keep inference responsive while the game covers the launcher window.
+        let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep,
+                                                             reason: "SpireNative local game inference")
+        process.terminationHandler = { _ in ProcessInfo.processInfo.endActivity(activity) }
+        do {
+            try process.run()
+        } catch {
+            ProcessInfo.processInfo.endActivity(activity)
+            throw error
+        }
         owned = process
         let deadline = ProcessInfo.processInfo.systemUptime + 12
         while process.isRunning && ProcessInfo.processInfo.systemUptime < deadline {
