@@ -43,6 +43,6 @@ xcrun swiftc -O -target arm64-apple-macosx13.3 \
 
 mkdir -p "$WORK/dist"
 cd "$WORK/dist"
-ditto -c -k --norsrc --keepParent "$APP" SpireNative-STS2-v0.115.0-macOS-arm64.zip
-shasum -a 256 SpireNative-STS2-v0.115.0-macOS-arm64.zip > SHA256SUMS.txt
+ditto -c -k --norsrc --keepParent "$APP" SpireNative-v1.2.0-macOS-arm64.zip
+shasum -a 256 SpireNative-v1.2.0-macOS-arm64.zip > SHA256SUMS.txt
 ```
